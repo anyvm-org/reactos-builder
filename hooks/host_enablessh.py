@@ -54,8 +54,9 @@ for _ros_marker in ("workdir-ok", "payload-ok", "tar-ok"):
 
 # `sc query` prints the state as e.g. "STATE : 4  RUNNING". Requiring
 # RUNNING here (not just that the service exists) is what separates a real
-# boot-time service from anyvminst.cmd's one-shot fallback launch.
-if "RUNNING" not in _ros_text.upper():
+# boot-time service from anyvminst.cmd's one-shot fallback launch. Only that
+# line counts: the daemon's log says "running standalone" for the fallback.
+if not re.search(r"STATE\s*:\s*4\s+RUNNING", _ros_text):
     log("FATAL: reactos enablessh: `sc query anyvmtd` does not report "
         "RUNNING. Something is listening on port 23, but it is not a "
         "registered service, so the exported image would come up "
