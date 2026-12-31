@@ -22,6 +22,10 @@
 # character -- `echo foo^-ok` prints "foo-ok" while the echoed command line
 # still shows the caret. Same idea as the rc quote split plan9-builder uses.
 
+# tar.exe is compiled in every build (hooks/host_beforeBuild.sh), so no
+# checksum vouches for the binary: it has to pack a file and read it back
+# here, or --sync tar would only fail at the user's.
+
 log("reactos enablessh: verifying the anyvmtd service survives a reboot")
 
 _ros_ok, _ros_text = telnet_exec([
@@ -29,6 +33,8 @@ _ros_ok, _ros_text = telnet_exec([
     "mkdir C:\\anyvm\\work",
     "if exist C:\\anyvm\\work echo workdir^-ok",
     "if exist C:\\anyvm\\anyvmtd.exe echo payload^-ok",
+    "C:\\anyvm\\tar.exe -cf - -C C:/anyvm anyvminst.cmd"
+    " | C:\\anyvm\\tar.exe -tf - anyvminst.cmd && echo tar^-ok",
     "type C:\\anyvm\\anyvmtd.log",
 ], settle=5.0)
 
@@ -38,10 +44,11 @@ if not _ros_ok:
     log("FATAL: reactos enablessh: the telnet session dropped mid-check")
     sys.exit(1)
 
-for _ros_marker in ("workdir-ok", "payload-ok"):
+for _ros_marker in ("workdir-ok", "payload-ok", "tar-ok"):
     if _ros_marker not in _ros_text:
         log("FATAL: reactos enablessh: marker %r missing -- the guest is "
-            "answering but the anyvm payload is not where it should be"
+            "answering but the anyvm payload is not where it should be, "
+            "or its tar does not work"
             % _ros_marker)
         sys.exit(1)
 

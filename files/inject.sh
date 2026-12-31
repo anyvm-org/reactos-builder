@@ -78,7 +78,7 @@ echo "--- copying the anyvm payload ---"
 sudo mkdir -p "$MNT/anyvm"
 sudo cp "$WORK/anyvmtd.exe"   "$MNT/anyvm/anyvmtd.exe"
 sudo cp "$WORK/anyvminst.cmd" "$MNT/anyvm/anyvminst.cmd"
-# busybox-w32: the guest tar for --sync tar (fetched + checksummed by
+# busybox-w32: the guest tar for --sync tar (built from source by
 # host_beforeBuild.sh). Two copies on purpose: busybox dispatches applets
 # by argv[0], so the tar.exe copy IS tar with no wrapper needed, while
 # busybox.exe keeps the full toolbox reachable for debugging.

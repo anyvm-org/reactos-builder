@@ -45,7 +45,7 @@ echo "=== reactos beforeBuild: host deps ==="
 export DEBIAN_FRONTEND=noninteractive
 sudo -E apt-get update -q
 sudo -E apt-get install -y -q --no-install-recommends \
-    unzip xorriso curl gcc-mingw-w64-i686
+    unzip xorriso curl bzip2 gcc-mingw-w64-i686 gcc libc6-dev make
 
 echo "=== reactos beforeBuild: cross-compiling anyvmtd.exe ==="
 # -static so the guest needs no runtime DLLs beyond what ReactOS itself
@@ -56,24 +56,46 @@ i686-w64-mingw32-gcc -O2 -Wall -Wextra -static \
 cp "$FILES/anyvminst.cmd" "$WORK/anyvminst.cmd"
 ls -l "$WORK/anyvmtd.exe"
 
-echo "=== reactos beforeBuild: fetching busybox-w32 (guest tar for --sync tar) ==="
+echo "=== reactos beforeBuild: building busybox-w32 (guest tar for --sync tar) ==="
 # ReactOS ships no archiver at all (no tar/zip; extrac32 is extract-only
 # CAB and certutil is a -hashfile stub), so the tar sync method needs a
 # guest-side tar and busybox-w32 provides one: a single static PE32,
 # GPL-licensed like ReactOS itself, verified to run there (uname reports
-# Windows_NT reactos 5.2 3790 i686). Pinned build + sha256 so the image
-# is reproducible; frippery.org rejects botlike user agents, hence -A.
+# Windows_NT reactos 5.2 3790 i686).
+#
+# Built from the GitHub tag archive, not downloaded ready-made:
+# frippery.org, where upstream publishes its binaries, answers many CI
+# runners with HTTP 403 (2026-12-30: 5 of 6 jobs). The tag tree is
+# byte-identical to frippery's busybox-w32-<ver>.tgz except for
+# .frp_describe, which carries the version string and is written below.
 BUSYBOX_VER="FRP-6075-g169694ebd"
-BUSYBOX_SHA256="7bfee530965315665044e6e01db58125f2763c8a39c2e72ba1a6beb6923e0e1f"
-BUSYBOX_URL="https://frippery.org/files/busybox/busybox-w32-${BUSYBOX_VER}.exe"
-if [ ! -f "$WORK/busybox.exe" ] \
-   || ! echo "$BUSYBOX_SHA256  $WORK/busybox.exe" | sha256sum -c --quiet -; then
-    curl -fSL --retry 5 --retry-delay 5 \
-         -A "Mozilla/5.0 (X11; Linux x86_64)" \
-         -o "$WORK/busybox.exe.part" "$BUSYBOX_URL"
-    echo "$BUSYBOX_SHA256  $WORK/busybox.exe.part" | sha256sum -c -
-    mv "$WORK/busybox.exe.part" "$WORK/busybox.exe"
+# sha256 of the DECOMPRESSED tar stream: GitHub may regenerate a tag archive
+# with different gzip bytes for the same files.
+BUSYBOX_SRC_TAR_SHA256="c94864b78aca73131c2121999175ac35eabce1e5e84690ccf35f3f02a19e5c39"
+BUSYBOX_SRC_URL="https://github.com/rmyorston/busybox-w32/archive/refs/tags/${BUSYBOX_VER}.tar.gz"
+BB_TGZ="$WORK/busybox-w32-${BUSYBOX_VER}.tar.gz"
+BB_TREE="$WORK/busybox-w32-${BUSYBOX_VER}"
+bb_src_ok() {
+    gzip -dc "$1" | sha256sum -c --quiet <(echo "$BUSYBOX_SRC_TAR_SHA256  -")
+}
+if [ ! -f "$BB_TGZ" ] || ! bb_src_ok "$BB_TGZ"; then
+    curl -fSL --retry 5 --retry-delay 5 -o "$BB_TGZ.part" "$BUSYBOX_SRC_URL"
+    bb_src_ok "$BB_TGZ.part"
+    mv "$BB_TGZ.part" "$BB_TGZ"
 fi
+# -m: mtimes = now, so a reused workdir rebuilds from the verified sources.
+tar -xzmf "$BB_TGZ" -C "$WORK"
+echo "$BUSYBOX_VER" > "$BB_TREE/.frp_describe"
+# Upstream's own recipe for the 32-bit binary; it uses i686-w64-mingw32-gcc,
+# the compiler installed above.
+make -C "$BB_TREE" mingw32_defconfig >/dev/null
+BB_JOBS="$(nproc)"
+if ! make -C "$BB_TREE" -j"$BB_JOBS" >"$WORK/busybox-build.log" 2>&1; then
+    tail -40 "$WORK/busybox-build.log" >&2
+    echo "FATAL: the busybox-w32 build failed" >&2
+    exit 1
+fi
+cp "$BB_TREE/busybox.exe" "$WORK/busybox.exe"
 ls -l "$WORK/busybox.exe"
 
 echo "=== reactos beforeBuild: fetching upstream bootcd ==="
